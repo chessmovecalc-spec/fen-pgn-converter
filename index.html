@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FEN and PGN Converter: PGN to FENs, FEN to PGN</title>
+<meta name="description" content="Free browser tool: turn a PGN into the FEN after every move, or turn a FEN plus a few moves into a valid PGN with SetUp and FEN headers.">
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:860px;margin:0 auto;padding:1rem 1.2rem 3rem;line-height:1.6;color:#1d1d1f}
+h1{font-size:1.7rem;margin-bottom:.2rem}h2{margin-top:2rem;border-bottom:1px solid #ddd;padding-bottom:.2rem}
+textarea,input{width:100%;box-sizing:border-box;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;padding:.5rem;border:1px solid #bbb;border-radius:6px}
+button{margin:.5rem .4rem .5rem 0;padding:.45rem 1rem;border:0;border-radius:6px;background:#2d5a27;color:#fff;font-size:.95rem;cursor:pointer}
+button.alt{background:#555}
+pre,.out{background:#f5f5f2;border:1px solid #e0e0da;border-radius:6px;padding:.7rem;overflow-x:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;white-space:pre}
+table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border:1px solid #ddd;padding:.35rem .5rem;text-align:left;vertical-align:top}th{background:#f0f0ea}
+.err{color:#b00020;font-weight:600}.small{color:#555;font-size:.9rem}
+</style>
+</head>
+<body>
+<h1>FEN and PGN converter</h1>
+<p class="small">Runs entirely in your browser (move legality from the open-source chess.js library). Nothing is uploaded.</p>
+
+<p>FEN and PGN answer two different questions. A <strong>FEN</strong> is one line that freezes a single position: piece placement, side to move, castling rights, en passant square, halfmove clock and move number. A <strong>PGN</strong> is the story of a game: headers plus the moves that lead from a starting position to the end. This page converts in both directions: paste a game and get the FEN after every move, or paste a position and get a legal PGN that starts from it.</p>
+
+<h2>1. PGN to FEN (every move)</h2>
+<textarea id="pgn" rows="6">[Event "Example"]
+[Result "*"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 *</textarea>
+<button id="goPgn">List FENs</button><button class="alt" id="copyLast">Copy final FEN</button>
+<div id="pgnErr" class="err"></div>
+<div id="pgnOut"></div>
+
+<h2>2. FEN (plus optional moves) to PGN</h2>
+<label for="fen">FEN</label>
+<input id="fen" value="r1bqk2r/2ppbppp/p1n2n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 b kq - 1 7">
+<label for="moves">Moves played from that position (SAN, space separated, optional)</label>
+<input id="moves" value="d6 c3 O-O">
+<button id="goFen">Build PGN</button>
+<div id="fenErr" class="err"></div>
+<div id="fenOut" class="out"></div>
+
+<h2>What the converter does, step by step</h2>
+<p><strong>PGN to FEN.</strong> The PGN is parsed, every move is replayed on a board and checked for legality, and the position after each half-move is written out as a FEN. The table above for the example Ruy Lopez ends with:</p>
+<pre>5... Be7  r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 6</pre>
+<p>Notice what the FEN keeps that a diagram would lose: White has castled, so only <code>kq</code> remains in the castling field; the halfmove clock is <code>4</code> because no pawn moved and nothing was captured for four plies; the full-move number is 6.</p>
+<p><strong>FEN to PGN.</strong> A PGN that does not start from the normal opening position must carry two headers, <code>[SetUp "1"]</code> and <code>[FEN "..."]</code>. Without them, any program that imports the file will try to play the moves from the starting position and reject them. Because the example position has Black to move, the move text begins with <code>7... d6</code>. The tool's output for the default input is:</p>
+<pre>[SetUp "1"]
+[FEN "r1bqk2r/2ppbppp/p1n2n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 b kq - 1 7"]
+
+7. ... d6 8. c3 O-O</pre>
+<p>(chess.js writes <code>7. ...</code>; python-chess writes <code>7...</code>. Both are accepted by PGN readers.)</p>
+
+<h2>Same conversion in Python</h2>
+<p>If you prefer scripts, the <code>python-chess</code> package does the same in a few lines. This is the real output on the example game:</p>
+<pre>import io, chess, chess.pgn
+
+pgn = "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 *"
+game = chess.pgn.read_game(io.StringIO(pgn))
+board = game.board()
+for move in game.mainline_moves():
+    board.push(move)
+print(board.fen())
+# r1bqk2r/1pppbppp/p1n2n2/4p3/B3P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 6
+
+start = chess.Board("r1bqk2r/2ppbppp/p1n2n2/1p2p3/4P3/1B3N2/PPPP1PPP/RNBQR1K1 b kq - 1 7")
+for san in ["d6", "c3", "O-O"]:
+    start.push_san(san)
+print(chess.pgn.Game.from_board(start))
+# ... [FEN "r1bqk2r/..."] [SetUp "1"]
+# 7... d6 8. c3 O-O *</pre>
+
+<h2>When to use which</h2>
+<table>
+<tr><th>Task</th><th>Use</th><th>Why</th></tr>
+<tr><td>Share a puzzle or one critical moment</td><td>FEN</td><td>One line, pastes into any analysis board</td></tr>
+<tr><td>Save a whole game for later review</td><td>PGN</td><td>Keeps every move, comments and the result</td></tr>
+<tr><td>Ask an engine about one position</td><td>FEN</td><td>Engines start from a position, not a history</td></tr>
+<tr><td>Study an opening line</td><td>PGN</td><td>The move order matters, not only the final position</td></tr>
+<tr><td>Store a game that starts mid-way (endgame study)</td><td>PGN with SetUp + FEN headers</td><td>Both: the starting position and the moves after it</td></tr>
+</table>
+<p>For a longer explanation of the two formats with more examples, see <a href="https://chessmovecalc.com/blog/fen-vs-pgn-in-chess/">ChessMoveCalc's FEN vs PGN comparison</a> (I built ChessMoveCalc; this converter is a small companion to that article).</p>
+
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Forgetting the side to move.</strong> The same piece placement with <code>w</code> or <code>b</code> is a different position, often with a different best move.</li>
+<li><strong>Stale castling rights.</strong> If a king or rook has moved, remove the matching letter. A FEN claiming <code>K</code> after the rook left h1 is invalid.</li>
+<li><strong>Missing SetUp header.</strong> PGNs that start from a FEN need <code>[SetUp "1"]</code>, otherwise many tools ignore the FEN tag.</li>
+<li><strong>Wrong move number.</strong> If Black is to move, the move text should start with <code>N...</code>, not <code>N.</code>.</li>
+</ul>
+
+<h2>FAQ</h2>
+<p><strong>Can a FEN be turned back into a full game?</strong> No. A FEN has no move history, so the moves that led to it cannot be recovered; only a PGN starting from that position can be built.</p>
+<p><strong>Does the tool handle comments and variations?</strong> Comments are ignored for the FEN list; only the main line is replayed.</p>
+<p><strong>Is it accurate?</strong> Every FEN shown here was cross-checked against python-chess 1.x for the example game; they match character for character.</p>
+
+<p class="small">Source code: <a href="https://github.com/chessmovecalc-spec/fen-pgn-converter">github.com/chessmovecalc-spec/fen-pgn-converter</a> (MIT).</p>
+
+<script type="module">
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.0.0/+esm';
+const $ = id => document.getElementById(id);
+let lastFen = '';
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function runPgn(){
+  $('pgnErr').textContent=''; $('pgnOut').innerHTML='';
+  const c = new Chess();
+  try { c.loadPgn($('pgn').value.trim()); } catch(e){ $('pgnErr').textContent='Could not read PGN: '+e.message; return; }
+  const h = c.history({verbose:true});
+  if(!h.length){ $('pgnErr').textContent='No moves found.'; return; }
+  const startNo = parseInt(h[0].before.split(' ')[5],10), blackFirst = h[0].before.split(' ')[1]==='b';
+  let rows='<table><tr><th>Move</th><th>FEN after the move</th></tr>';
+  h.forEach((m,i)=>{const fields=m.before.split(' '); const no=fields[5]; const label= fields[1]==='w'? no+'. '+m.san : no+'... '+m.san;
+    rows+='<tr><td>'+esc(label)+'</td><td><code>'+esc(m.after)+'</code></td></tr>'; lastFen=m.after;});
+  $('pgnOut').innerHTML=rows+'</table>';
+}
+function runFen(){
+  $('fenErr').textContent=''; $('fenOut').textContent='';
+  let c; try { c = new Chess($('fen').value.trim()); } catch(e){ $('fenErr').textContent=e.message; return; }
+  for(const s of $('moves').value.trim().split(/\s+/).filter(Boolean)){
+    try { c.move(s); } catch(e){ $('fenErr').textContent='Illegal or unreadable move: '+s; return; }
+  }
+  $('fenOut').textContent=c.pgn()+'\n\nFinal FEN: '+c.fen();
+}
+$('goPgn').onclick=runPgn; $('goFen').onclick=runFen;
+$('copyLast').onclick=()=>{ if(lastFen) navigator.clipboard.writeText(lastFen); };
+runPgn(); runFen();
+</script>
+</body>
+</html>
